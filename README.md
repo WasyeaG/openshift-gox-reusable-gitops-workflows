@@ -1,88 +1,171 @@
 # Reusable GitOps Workflows
 
-This repository contains reusable GitHub Actions workflows for validating, rendering, and deploying GitOps ApplicationSet templates.
+Reusable GitHub Actions workflows for validating and rendering
+ApplicationSet manifests for OpenShift GitOps.
 
-The workflows are designed to remain workload-agnostic so they can support multiple workload repositories, including application and operator installation use cases.
+The workflows are workload-agnostic and can be shared by multiple
+infrastructure workload repositories without duplicating pipeline logic.
 
-## Repository Purpose
+## Architecture
 
-This repository provides reusable automation for:
+The GitOps solution separates three responsibilities:
 
-- validating ApplicationSet Helm charts;
-- resolving deployment environment from branch or explicit input;
-- deriving cluster-selection values;
-- rendering ApplicationSet manifests;
-- optionally deploying rendered manifests to OpenShift GitOps;
-- verifying deployment status.
+- Workload repository: defines what is deployed.
+- Reusable workflows: determine deployment context, validate and render.
+- ApplicationSet template: defines how registered clusters are selected.
 
-## Architecture Role
-
-This repository is one component of a reusable GitOps architecture.
-
-Its responsibility is to provide reusable GitHub Actions workflows that can be shared by multiple GitOps workload repositories.
-
-The repository is intentionally independent of any specific workload implementation.
-
-Future workload repositories may include:
-
-- ConsoleNotification
-- Cert Manager
-- Additional platform workloads and operators
-
-The reusable workflows interact with a reusable ApplicationSet template repository, while workload-specific repositories provide the application or operator configuration.
+Argo CD reconciles the desired workload configuration from Git
+to the selected OpenShift clusters.
 
 ## Workflow Structure
 
-The repository contains four workflows:
+| Workflow | Responsibility |
+|---|---|
+| pr-gitops-workflow.yaml | Resolve pull request context |
+| push-gitops-workflow.yaml | Resolve branch and revision |
+| render-workload-applicationset.yaml | Validate, render and publish artifacts |
+| deploy-applicationset.yaml | Apply a rendered ApplicationSet to OpenShift |
 
-### validate-applicationset.yaml
+The PR and push workflows both consume the same reusable rendering
+workflow.
 
-Validates workflow inputs, resolves the target environment, determines the cluster selector, and runs Helm lint.
+PR and push execution is render-only. Deployment is a separate
+operation and is not automatically triggered by these workflows.
 
-Default branch mapping:
+## Branch-Based Environment Mapping
 
-| Branch | Environment |
-|--------|-------------|
-| `sbx` | `sbx` |
-| `stg` | `stg` |
-| `main` | `prd` |
+### Push Events
 
-An explicit `environment` input can override the branch-derived value.
+| Branch | Environment | Source Revision |
+|---|---|---|
+| feat/* or feature/* | sbx | Branch name |
+| sbx | sbx | Branch name |
+| stg | stg | Commit SHA |
+| main | prd | Commit SHA |
 
-### render-applicationset.yaml
+Feature branches target Sandbox for development and testing.
 
-Renders the reusable ApplicationSet Helm chart using:
+Staging and Production use commit SHAs to identify an exact
+version of the workload.
 
-- `clusterSelector.key`
-- `clusterSelector.value`
-- `environment`
+### Pull Request Events
 
-The rendered manifest is uploaded as a GitHub Actions artifact.
+| Target Branch | Validation Environment |
+|---|---|
+| sbx | sbx |
+| stg | stg |
+| main | prd |
 
-### deploy-applicationset.yaml
+The PR source branch is used as the ApplicationSet source revision.
+PR artifacts are intended for validation, not direct deployment.
 
-Downloads the rendered ApplicationSet artifact, authenticates to OpenShift, applies the manifest, and verifies ApplicationSet resources.
+## Workload Repository Contract
 
-### gitops-applicationset-pipeline.yaml
+Each workload repository follows this structure:
 
-Provides the reusable pipeline entry point that connects validation, rendering, and optional deployment.
+    .github/workflows/
+      pr-cd.yaml
+      push-cd.yaml
+    applicationset/
+      values-common.yaml
+      values-sbx.yaml
+      values-stg.yaml
+      values-prd.yaml
+    charts/
+      workload-chart/
+        Chart.yaml
+        values.yaml
+        templates/
 
-## Cluster Selection Model
+Each repository contains exactly one workload Helm chart.
 
-The reusable workflow resolves an environment and passes it to the ApplicationSet template as a cluster selector.
+Common ApplicationSet configuration is stored in values-common.yaml.
+Environment-specific configuration is stored in the corresponding
+environment values file.
 
-Example:
+## Shared Rendering Process
 
-```text
-branch: sbx
-    ↓
-environment: sbx
-    ↓
-gox.li9.com/environment=sbx
-    ↓
-ApplicationSet cluster generator
-    ↓
-matching registered clusters
+1. Resolve the environment and source revision.
+2. Check out the workload repository.
+3. Check out the reusable ApplicationSet template repository.
+4. Validate the workload repository structure.
+5. Run Helm lint.
+6. Render the ApplicationSet using common and environment values.
+7. Upload the rendered manifest as a GitHub Actions artifact.
 
+Artifacts are retained for seven days.
 
+## Cluster Selection
 
+The ApplicationSet uses the following cluster label:
+
+    gox.li9.com/environment
+
+For example, a Sandbox ApplicationSet selects registered Argo CD
+clusters with:
+
+    gox.li9.com/environment=sbx
+
+The workload repository supplies the selector configuration.
+The reusable ApplicationSet template translates it into an
+Argo CD cluster generator.
+
+## Consuming Repositories
+
+- [ConsoleNotification](https://github.com/WasyeaG/openshift-gox-console-notification-workload)
+- [Cert Manager](https://github.com/WasyeaG/openshift-gox-cert-manager-workload)
+
+Both workloads use the same reusable workflows and
+ApplicationSet template.
+
+## Reusable ApplicationSet Template
+
+https://github.com/WasyeaG/openshift-gox-applicationset-template
+
+The template remains independent of workload-specific repository
+URLs, chart paths and namespaces.
+
+## Deployment
+
+The reusable deployment workflow downloads a rendered ApplicationSet
+artifact, authenticates to OpenShift, applies the manifest and lists
+ApplicationSet resources.
+
+Deployment requires:
+
+- OpenShift API connectivity.
+- Valid OpenShift credentials.
+- The oc CLI on the execution runner.
+- Appropriate permissions in the target namespace.
+
+ApplicationSet and generated Application health must be verified
+separately in Argo CD.
+
+## Validation
+
+Run the following command to validate GitHub Actions workflow syntax:
+
+    actionlint
+
+Successful static validation does not replace GitHub Actions
+runtime testing or OpenShift deployment verification.
+
+## Legacy Compatibility
+
+The following workflows are temporarily retained for existing callers:
+
+- gitops-applicationset-pipeline.yaml
+- validate-applicationset.yaml
+- render-applicationset.yaml
+
+These workflows can be retired after all consuming repositories
+have migrated to the branch-driven workflow structure.
+
+## Design Principles
+
+- Separation of responsibilities.
+- One workload Helm chart per repository.
+- Centralized and reusable automation.
+- Branch-based environment selection.
+- Workload-independent ApplicationSet templates.
+- Render-only validation before deployment.

@@ -112,9 +112,11 @@ jobs:
             exit 1
           fi
 
-          echo "environment=${environment}" >> "${GITHUB_OUTPUT}"
-          echo "selector_key=${SELECTOR_KEY}" >> "${GITHUB_OUTPUT}"
-          echo "selector_value=${environment}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "environment=${environment}"
+            echo "selector_key=${SELECTOR_KEY}"
+            echo "selector_value=${environment}"
+          } >> "${GITHUB_OUTPUT}"
 
           echo "Resolved environment: ${environment}"
           echo "Resolution source: ${resolution_source}"
