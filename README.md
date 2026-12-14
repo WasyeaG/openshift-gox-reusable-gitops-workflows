@@ -1,10 +1,25 @@
 # Reusable GitOps Workflows
 
+## Overview
+
 Reusable GitHub Actions workflows for validating and rendering
 ApplicationSet manifests for OpenShift GitOps.
 
 The workflows are workload-agnostic and can be shared by multiple
 infrastructure workload repositories without duplicating pipeline logic.
+
+The implementation is covered by LI9INFRA-224 and forms
+the centralized automation component of the Chapter 3
+GitOps learning path.
+
+## Objectives
+
+- Centralize GitOps pipeline logic.
+- Eliminate duplicated workload-specific automation.
+- Resolve environments and Git revisions from Git events.
+- Standardize Helm validation and ApplicationSet rendering.
+- Separate validation from authorized deployment.
+- Support multiple infrastructure workloads.
 
 ## Architecture
 
@@ -16,6 +31,44 @@ The GitOps solution separates three responsibilities:
 
 Argo CD reconciles the desired workload configuration from Git
 to the selected OpenShift clusters.
+
+## Shared Workflow Architecture
+
+```mermaid
+flowchart TD
+    A["ConsoleNotification Workload"]
+    B["Cert Manager Workload"]
+    C["Pull Request Workflow"]
+    D["Push Workflow"]
+    E["Resolve Environment and Revision"]
+    F["Shared Rendering Workflow"]
+    G["Validate Repository and Helm Chart"]
+    H["Reusable ApplicationSet Template"]
+    I["Rendered ApplicationSet Artifact"]
+    J["Separate Authorized Deployment"]
+    K["Argo CD"]
+
+    A --> C
+    A --> D
+    B --> C
+    B --> D
+    C --> E
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    I -.-> J
+    J --> K
+```
+
+Both workload repositories consume the same reusable workflows.
+
+The pull request and push workflows resolve the deployment
+context and invoke the shared rendering workflow.
+
+The rendered ApplicationSet is published as an artifact.
+Deployment remains a separate authorized operation.
 
 ## Workflow Structure
 
@@ -112,8 +165,16 @@ Argo CD cluster generator.
 
 ## Consuming Repositories
 
-- [ConsoleNotification](https://github.com/WasyeaG/openshift-gox-console-notification-workload)
-- [Cert Manager](https://github.com/WasyeaG/openshift-gox-cert-manager-workload)
+| Jira | Workload | Purpose |
+|---|---|---|
+| LI9INFRA-226 | [ConsoleNotification](https://github.com/WasyeaG/openshift-gox-console-notification-workload/tree/sbx) | Environment-specific OpenShift configuration |
+| LI9INFRA-227 | [Cert Manager](https://github.com/WasyeaG/openshift-gox-cert-manager-workload/tree/sbx) | Declarative operator installation |
+
+Each workload supplies its own Helm chart, ApplicationSet
+configuration and lightweight workflow callers.
+
+Environment resolution, validation and rendering remain
+centralized in this repository.
 
 Both workloads use the same reusable workflows and
 ApplicationSet template.
@@ -141,6 +202,13 @@ Deployment requires:
 ApplicationSet and generated Application health must be verified
 separately in Argo CD.
 
+The current branch-driven workload callers do not invoke
+the reusable deployment workflow automatically.
+
+The deployment workflow remains available for separate
+authorized orchestration. Successful rendering alone does
+not demonstrate successful workload deployment.
+
 ## Validation
 
 Run the following command to validate GitHub Actions workflow syntax:
@@ -149,6 +217,28 @@ Run the following command to validate GitHub Actions workflow syntax:
 
 Successful static validation does not replace GitHub Actions
 runtime testing or OpenShift deployment verification.
+
+## Implementation Validation
+
+| Validation | Result |
+|---|---|
+| GitHub Actions workflow syntax | Passed |
+| ConsoleNotification PR and push workflows | Passed |
+| Cert Manager PR and push workflows | Passed |
+| ApplicationSet rendering - sbx, stg, prd | Passed |
+| ConsoleNotification on GOX-SBX | Synced and Healthy |
+| Cert Manager on GOX-SBX | Synced and Healthy |
+
+The two workloads demonstrate reuse of the same centralized
+automation and ApplicationSet template.
+
+Live workload validation was performed on GOX-SBX after
+a separate ApplicationSet deployment step.
+
+Promotion of the current implementation to Staging and
+Production and live validation remain pending.
+
+Multi-workload validation is covered by LI9INFRA-228.
 
 ## Legacy Compatibility
 
@@ -169,3 +259,22 @@ have migrated to the branch-driven workflow structure.
 - Branch-based environment selection.
 - Workload-independent ApplicationSet templates.
 - Render-only validation before deployment.
+
+## Next Stage - Reusable ApplicationSet Template
+
+The shared workflows determine the environment and source
+revision, validate the workload and render its ApplicationSet.
+
+The reusable ApplicationSet template defines how workload
+configuration becomes a generic Argo CD ApplicationSet,
+including parameterized cluster selection and destination.
+
+- Jira: LI9INFRA-225
+- [Reusable ApplicationSet Template](https://github.com/WasyeaG/openshift-gox-applicationset-template)
+
+## GitOps Learning Path
+
+- [GitOps Foundations - NGINX Demo](https://gitlab.com/wasyea.gul/wasyea-nginx-gitops-demo)
+- [ConsoleNotification Workload](https://github.com/WasyeaG/openshift-gox-console-notification-workload/tree/sbx)
+- [Reusable ApplicationSet Template](https://github.com/WasyeaG/openshift-gox-applicationset-template)
+- [Cert Manager Workload](https://github.com/WasyeaG/openshift-gox-cert-manager-workload/tree/sbx)
