@@ -240,6 +240,27 @@ Production and live validation remain pending.
 
 Multi-workload validation is covered by LI9INFRA-228.
 
+
+### Historical Multi-Workload Validation
+
+The following screenshot was captured on August 24, 2026,
+under LI9INFRA-228 during an earlier iteration of the
+reusable GitOps pipeline.
+
+Both ConsoleNotification and Cert Manager successfully
+completed validation and ApplicationSet rendering using
+the same reusable pipeline.
+
+![Multi-Workload Pipeline Validation](docs/images/01-multi-workload-pipeline-validation.png)
+
+Two rendered ApplicationSet artifacts were generated.
+Deployment was intentionally disabled during this workflow
+validation and was verified separately through Argo CD
+on GOX-SBX.
+
+The current implementation extends this approach with
+branch-driven pull request and push workflows.
+
 ## Legacy Compatibility
 
 The following workflows are temporarily retained for existing callers:
